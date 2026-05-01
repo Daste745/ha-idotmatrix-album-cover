@@ -12,6 +12,10 @@ Uses the [iDotMatrix-HomeAssistant](https://github.com/tukies/iDotMatrix-HomeAss
 6. (optional) To force this integrtion to update more often, you can change `trigger_mode` (what player state needs to change) and `update_on` (album/track/anything needs to change)
 7. (optional) Tweak image settings to make album covers more visible on the small display
 
+## Support
+
+Tested with player entities exposed by the [Jellyfin](https://www.home-assistant.io/integrations/jellyfin/) integration. The `media_player` configuration option should be generic to any player, so this should work with anything that exposes a player with an `entity_picture_local` or `entity_picture` entity.
+
 ## TODO
 
 - [ ] Make display size configurable (or detect automatically)
