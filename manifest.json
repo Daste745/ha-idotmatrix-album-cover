@@ -1,0 +1,11 @@
+{
+  "domain": "idotmatrix_album_cover",
+  "name": "iDotMatrix Album Cover",
+  "version": "0.1.0",
+  "documentation": "",
+  "dependencies": ["http", "idotmatrix"],
+  "codeowners": [],
+  "requirements": [],
+  "config_flow": true,
+  "single_config_entry": true
+}
