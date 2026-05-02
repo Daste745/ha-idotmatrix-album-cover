@@ -6,8 +6,9 @@ import logging
 import os
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.core import HomeAssistant, ServiceCall, State, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_state_change_event
 from PIL import Image, ImageEnhance, ImageOps
@@ -159,6 +160,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "lock": asyncio.Lock(),
         "last_media_id": None,
         "last_signature": None,
+        "update_fn": None,
     }
     hass.data[DOMAIN] = runtime
 
@@ -195,14 +197,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
         session = async_get_clientsession(hass)
 
-        async def _update() -> None:
+        async def _update(*, force: bool = False) -> None:
             media_player_state = hass.states.get(media_player)
             if not media_player_state:
                 return
 
             media_id = media_player_state.attributes.get("media_content_id")
             if (
-                trigger_mode == "media_content_id"
+                not force
+                and trigger_mode == "media_content_id"
                 and media_id
                 # Skip if media ID hasn't changed
                 and media_id == runtime.get("last_media_id")
@@ -220,7 +223,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
             async with runtime["lock"]:
                 try:
-                    if update_on != "always" and signature == runtime.get("last_signature"):
+                    if (
+                        not force
+                        and update_on != "always"
+                        # Skip if track signature hasn't changed
+                        and signature == runtime.get("last_signature")
+                    ):
                         return
 
                     async with session.get(url) as resp:
@@ -270,6 +278,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.async_create_task(_update())
 
         runtime["unsub"] = async_track_state_change_event(hass, [media_player], _on_event)
+        runtime["update_fn"] = _update
 
         # Run once right away
         hass.async_create_task(_update())
@@ -277,7 +286,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def _options_updated(hass: HomeAssistant, updated_entry: ConfigEntry) -> None:
         await _apply_listener()
 
+    async def _update_now_handler(_call: ServiceCall) -> None:
+        """Handle the update_now service call to force update the cover."""
+        update_fn = runtime.get("update_fn")
+        if update_fn:
+            hass.async_create_task(update_fn(force=True))
+
     entry.async_on_unload(entry.add_update_listener(_options_updated))
+    hass.services.async_register(
+        DOMAIN,
+        "update_now",
+        _update_now_handler,
+        schema=vol.Schema({}),
+    )
 
     await _apply_listener()
     return True
